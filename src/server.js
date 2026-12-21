@@ -1,10 +1,11 @@
-// HTTP endpoints: health check, Slack buttons and the /tradingbot command.
+// HTTP endpoints: health check, Slack buttons, the /tradingbot command and messages to the agent (/slack/events).
 import http from 'node:http';
 import { CFG } from './config.js';
 import * as slack from './slack.js';
 import * as approvals from './approvals.js';
 import * as trader from './trader/bot.js';
 import { sendBrief } from './daily/brief.js';
+import * as assistant from './assistant.js';
 
 const LEAGUES = { nhl: 'nhl', nba: 'nba', nfl: 'nfl', ncaaf: 'ncaafb', ncaafb: 'ncaafb', ncaab: 'ncaamb', ncaamb: 'ncaamb', euro: 'ebl', ebl: 'ebl', euroleague: 'ebl' };
 const HELP = [
@@ -65,10 +66,20 @@ export function startServer() {
   const server = http.createServer(async (req, res) => {
     const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
     try {
-      if (req.method === 'GET' && (req.url === '/' || req.url === '/health')) return send(200, { ok: true, trader: trader.bot.running ? trader.bot.mode : 'stopped', lastRead: trader.bot.lastOU });
+      if (req.method === 'GET' && (req.url === '/' || req.url === '/health')) return send(200, { ok: true, trader: trader.bot.running ? trader.bot.mode : 'stopped', lastRead: trader.bot.lastOU, assistant: assistant.enabled() });
       if (req.method !== 'POST' || !req.url.startsWith('/slack/')) return send(404, { ok: false });
       const raw = await readBody(req);
       if (!slack.verify(req.headers, raw)) return send(401, { ok: false });
+
+      if (req.url === '/slack/events') {
+        const body = JSON.parse(raw || '{}');
+        if (body.type === 'url_verification') return send(200, { challenge: body.challenge });
+        send(200, ''); // answer within 3 seconds; the work happens after
+        if (req.headers['x-slack-retry-num'] || body.type !== 'event_callback') return;
+        if (!assistant.enabled()) return;
+        assistant.onEvent(body).catch((e) => console.error('event failed:', e.message));
+        return;
+      }
       const form = new URLSearchParams(raw);
 
       if (req.url === '/slack/commands') {

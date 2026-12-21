@@ -15,6 +15,8 @@ export const bot = {
   running: false,
   mode: 'watch',
   off: {}, // sports that are watch-only even in trade mode
+  only: null, // when set, every league not in this list is watch-only
+  until: 0, // an assignment's end time (ms); after it the bot drops back to watch
   state: {}, // per market _id
   ev: {}, // sharp / winning tallies per market key
   rush: {}, // bet times per market key
@@ -37,7 +39,7 @@ export const bot = {
 };
 
 function persist() {
-  store.set('trader', { mode: bot.mode, off: bot.off, cd: bot.cd });
+  store.set('trader', { mode: bot.mode, off: bot.off, cd: bot.cd, only: bot.only, until: bot.until });
 }
 
 function entry(kind, text, post) {
@@ -121,7 +123,7 @@ async function act(x, st, ev, a) {
   const text = describe(x, a);
   const hourAgo = Date.now() - 3600_000;
   bot.moves = bot.moves.filter((t) => t > hourAgo);
-  const sportOff = !!bot.off[x.league.name];
+  const sportOff = sportIsOff(x.league.name);
 
   if (bot.mode === 'trade' && !sportOff) {
     if (bot.moves.length >= T.maxMovesPerHour) return void entry('held', `Hourly cap reached, not moved. ${text}`, `${ICON.held}: hourly cap reached, not moved. ${text}`);
@@ -247,6 +249,7 @@ export async function tick() {
   if (!bot.running || bot.busy) return;
   bot.busy = true;
   const now = Date.now();
+  expire(now);
   try {
     if (!bot.win || now - bot.winAt > T.winnersRefreshMs) {
       try {
@@ -326,6 +329,8 @@ export function start() {
   if (saved) {
     bot.mode = saved.mode || 'watch';
     bot.off = saved.off || {};
+    bot.only = saved.only || null;
+    bot.until = saved.until || 0;
     bot.cd = saved.cd || {};
   } else {
     bot.mode = CFG.startMode;
@@ -362,10 +367,45 @@ export function setSport(league, on, who) {
   entry('mode', `${nm(league)} ${on ? 'traded' : 'watch only'} (set by ${who}).`, `:level_slider: ${nm(league)} is now *${on ? 'traded when the bot is on Trade or Ask' : 'watch only'}* (set by ${who}).`);
 }
 
+export const sportIsOff = (league) => !!bot.off[league] || (Array.isArray(bot.only) && !bot.only.includes(league));
+
+/** An assignment has run out: back to watch, all sports ticked again. */
+export function expire(now = Date.now()) {
+  if (!bot.until || now < bot.until) return false;
+  bot.until = 0;
+  bot.only = null;
+  bot.off = {};
+  if (bot.mode !== 'watch') {
+    bot.mode = 'watch';
+    entry('mode', 'Assignment finished: back to watch.', ':checkered_flag: Trading Bot assignment finished. It is back to *watching* and changes nothing.');
+  }
+  persist();
+  return true;
+}
+
+/**
+ * Give the bot a job: which leagues, which mode, for how long.
+ * `only` and `exclude` are league codes as in the O/U report (nba, nfl, nhl, ebl ...). Use one or neither.
+ */
+export function assign({ mode, only, exclude, hours, who }) {
+  bot.only = only && only.length ? [...only] : null;
+  bot.off = {};
+  for (const l of exclude || []) bot.off[l] = 1;
+  bot.until = hours > 0 ? Date.now() + hours * 3600_000 : 0;
+  const prev = bot.mode;
+  bot.mode = mode;
+  persist();
+  const scope = bot.only ? `only ${bot.only.map(nm).join(', ')}` : Object.keys(bot.off).length ? `every league except ${Object.keys(bot.off).map(nm).join(', ')}` : 'every league';
+  const text = `Assignment from ${who}: ${mode} on ${scope}${hours > 0 ? ` for ${hours} hours` : ''}${prev !== mode ? ` (was ${prev})` : ''}.`;
+  entry('mode', text, `:clipboard: ${text}`);
+  if (!bot.running) start();
+  return text;
+}
+
 export function status() {
   const hourAgo = Date.now() - 3600_000;
   const moves = bot.moves.filter((t) => t > hourAgo).length;
-  const sports = Object.keys(bot.counts.per).map((l) => `${nm(l)} ${bot.counts.per[l]}${bot.off[l] ? ' (watch only)' : ''}`).join(', ') || 'none';
+  const sports = Object.keys(bot.counts.per).map((l) => `${nm(l)} ${bot.counts.per[l]}${sportIsOff(l) ? ' (watch only)' : ''}`).join(', ') || 'none';
   return [
     `*Trading Bot:* ${bot.running ? bot.mode : 'stopped'}`,
     `Markets watched: ${bot.counts.watching} (${sports})`,
@@ -373,6 +413,8 @@ export function status() {
     `Moves this hour: ${moves} of ${T.maxMovesPerHour}`,
     `Today: ${bot.today.moved} moved, ${bot.today.would} would-be moves, ${bot.today.flags} flags`,
     `Last market read: ${bot.lastOU ? Math.round((Date.now() - bot.lastOU) / 1000) + 's ago' : 'never'}`,
+    bot.only ? `Leagues: only ${bot.only.map(nm).join(', ')}` : Object.keys(bot.off).length ? `Watch only: ${Object.keys(bot.off).map(nm).join(', ')}` : 'Leagues: all',
+    bot.until ? `Assignment ends in ${Math.max(0, Math.round((bot.until - Date.now()) / 60_000))} minutes, then back to watch` : 'No timed assignment',
   ].join('\n');
 }
 

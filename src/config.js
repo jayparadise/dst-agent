@@ -21,7 +21,20 @@ export const CFG = {
     channel: env.SLACK_CHANNEL_ID || '',
     approver: env.SLACK_APPROVER_ID || '',
     admins: list(env.SLACK_ADMIN_IDS),
+    // Slack user IDs who may give the agent tasks by @mention or DM. Admins always can.
+    traders: list(env.SLACK_TRADER_IDS),
   },
+  // The Slack front door: a message to the agent is handed to Claude, which picks one of the agent's tools.
+  anthropic: {
+    key: env.ANTHROPIC_API_KEY || '',
+    model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-6',
+    maxTurns: 8,
+    maxTokens: 1500,
+  },
+  // BACKEND_ENABLED=false runs the Slack front door without signing in to the trading tool.
+  backendEnabled: env.BACKEND_ENABLED !== 'false',
+  // Names people type for a league -> the league code in the O/U report.
+  leagueAlias: { ncaaf: 'ncaafb', cfb: 'ncaafb', ncaab: 'ncaamb', cbb: 'ncaamb', euro: 'ebl', euroleague: 'ebl', 'acb spain': 'acb', 'cba china': 'cba' },
   dataDir: env.DATA_DIR || './data',
   port: Number(env.PORT || 3000),
   tz: 'America/New_York',
@@ -78,8 +91,8 @@ export const CFG = {
 
 export function missingConfig() {
   const m = [];
-  if (!CFG.backend.email) m.push('DST_EMAIL');
-  if (!CFG.backend.password) m.push('DST_PASSWORD');
+  if (CFG.backendEnabled && !CFG.backend.email) m.push('DST_EMAIL');
+  if (CFG.backendEnabled && !CFG.backend.password) m.push('DST_PASSWORD');
   if (!CFG.slack.token) m.push('SLACK_BOT_TOKEN');
   if (!CFG.slack.signingSecret && !CFG.local) m.push('SLACK_SIGNING_SECRET');
   if (!CFG.slack.channel) m.push('SLACK_CHANNEL_ID');

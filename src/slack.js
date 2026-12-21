@@ -23,6 +23,7 @@ async function api(method, body) {
 }
 
 export const post = (channel, text, blocks) => api('chat.postMessage', { channel, text, blocks, unfurl_links: false });
+export const reply = (channel, threadTs, text) => api('chat.postMessage', { channel, thread_ts: threadTs, text: String(text).slice(0, 3900), unfurl_links: false });
 export const update = (channel, ts, text, blocks) => api('chat.update', { channel, ts, text, blocks: blocks || [] });
 export const toChannel = (text, blocks) => post(CFG.slack.channel, text, blocks);
 export const toApprover = (text, blocks) => post(CFG.slack.approver, text, blocks);
@@ -39,6 +40,8 @@ export function verify(headers, rawBody) {
 }
 
 export const isAdmin = (userId) => CFG.slack.admins.includes(userId);
+// May give the agent tasks. Risky steps still need an admin's button press.
+export const isTrader = (userId) => isAdmin(userId) || CFG.slack.traders.includes(userId);
 
 export function buttons(id, approveLabel = 'Approve', rejectLabel = 'Reject') {
   return {

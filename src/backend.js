@@ -4,6 +4,8 @@ import { CFG } from './config.js';
 let token = null;
 let exp = 0; // ms
 let loggingIn = null;
+// Whether the trading tool can be used right now, for the Slack front door to report honestly.
+export const state = { ok: false, why: 'not signed in yet' };
 
 function tokenExp(t) {
   try {
@@ -57,7 +59,14 @@ export async function login() {
     throw new Error(`Backend sign-in failed (${tried.join('; ')}). Sent: ${shape}.`);
   })();
   try {
-    return await loggingIn;
+    const t = await loggingIn;
+    state.ok = true;
+    state.why = '';
+    return t;
+  } catch (e) {
+    state.ok = false;
+    state.why = e.message;
+    throw e;
   } finally {
     loggingIn = null;
   }
