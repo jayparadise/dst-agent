@@ -5,6 +5,8 @@ const list = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boole
 export const CFG = {
   backend: {
     origin: 'https://trading-tool-v2-us.digitalsportstech.com',
+    // Trader accounts sign in at the trading tool shell; its token also authorises the v2 API.
+    shellLogin: 'https://tt-us-x234525.digitalsportstech.com/api/user-process-auth',
     graphql: 'https://trading-tool-v2-us.digitalsportstech.com/graphql',
     betActivity:
       'https://trading-tool-v2-us.digitalsportstech.com/api/proxy/post?url=https://custom-markets.digitalsportstech.com/api/trading-reports/bet-activity',

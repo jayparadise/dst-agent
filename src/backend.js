@@ -17,23 +17,41 @@ function tokenExp(t) {
 export async function login() {
   if (loggingIn) return loggingIn;
   loggingIn = (async () => {
-    const r = await fetch(CFG.backend.graphql, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        query: 'mutation login($email: String!, $password: String!) { login(email: $email, password: $password) }',
-        variables: { email: CFG.backend.email.trim(), password: CFG.backend.password.trim() },
-      }),
-    });
-    const j = await r.json().catch(() => null);
-    const t = j && j.data && j.data.login;
-    if (!t || typeof t !== 'string') {
-      const why = (j && j.errors && j.errors[0] && j.errors[0].message) || `HTTP ${r.status}`;
-      throw new Error(`Backend sign-in failed: ${why}`);
+    const email = CFG.backend.email.trim();
+    const password = CFG.backend.password.trim();
+    const tried = [];
+    // 1. The trading tool shell, where trader accounts sign in.
+    try {
+      const r = await fetch(CFG.backend.shellLogin, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const j = await r.json().catch(() => null);
+      if (j && typeof j.token === 'string' && j.token) {
+        token = j.token;
+        exp = tokenExp(token) || Date.now() + 47 * 3600_000;
+        return token;
+      }
+      tried.push(`trading tool: ${(j && j.message) || `HTTP ${r.status}`}`);
+    } catch (e) {
+      tried.push(`trading tool: ${e.cause ? e.cause.code || e.cause.message : e.message}`);
     }
-    token = t;
-    exp = tokenExp(t) || Date.now() + 47 * 3600_000;
-    return t;
+    // 2. The v2 app's own sign-in, for accounts that live there.
+    try {
+      const r = await fetch(CFG.backend.graphql, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: 'mutation login($email: String!, $password: String!) { login(email: $email, password: $password) }', variables: { email, password } }),
+      });
+      const j = await r.json().catch(() => null);
+      const t = j && j.data && j.data.login;
+      if (t && typeof t === 'string') {
+        token = t;
+        exp = tokenExp(t) || Date.now() + 47 * 3600_000;
+        return t;
+      }
+      tried.push(`v2: ${(j && j.errors && j.errors[0] && j.errors[0].message) || `HTTP ${r.status}`}`);
+    } catch (e) {
+      tried.push(`v2: ${e.cause ? e.cause.code || e.cause.message : e.message}`);
+    }
+    throw new Error(`Backend sign-in failed (${tried.join('; ')})`);
   })();
   try {
     return await loggingIn;
