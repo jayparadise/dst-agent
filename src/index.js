@@ -9,6 +9,10 @@ import { startServer } from './server.js';
 
 async function main() {
   startServer();
+  if (process.env.PAUSED === 'true') {
+    console.log('Paused (PAUSED=true): not signing in, not trading, not posting.');
+    return; // health endpoint stays up
+  }
   const missing = missingConfig();
   if (missing.length) {
     // Check the backend sign-in as soon as its two variables exist, before Slack is set up.
