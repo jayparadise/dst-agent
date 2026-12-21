@@ -17,13 +17,14 @@ Risky actions go to Slack with Approve / Reject buttons. Nothing in the repo hol
 
 ## Slack commands
 
-`/tradingbot status | watch | ask | trade | stop | start | sport nba off | sport nba on | log | brief`
+`/tradingbot status | watch | ask | trade | stop | start | sport nba off | sport nba on | sport global-basketball off | log | brief`
 
 Only the Slack users listed in `SLACK_ADMIN_IDS` can use the command or press buttons.
 
 ## Safeguards
 
 - Only trades markets whose game is still `pregame` and has not reached its start time.
+- Never adjusts a market whose single projection is 0; it alerts a trader instead.
 - At most 40 moves an hour. Stops itself after 3 errors in a row and says so in Slack.
 - Stands down for 5 minutes on any market a trader changes.
 - Never turns a market or player on or off. Never turns Auto Trade back on.

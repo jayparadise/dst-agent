@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 process.env.SLACK_SIGNING_SECRET = 'testsecret';
-const { decide, newEv, compsMoved, ssLimit, ssExposure, rushWindow, comps } = await import('../src/trader/rules.js');
+const { decide, newEv, compsMoved, ssLimit, ssExposure, rushWindow, comps, shutOffByProjection, leagueN } = await import('../src/trader/rules.js');
 const { summarise, etMidnight } = await import('../src/daily/brief.js');
 const { pregame } = await import('../src/trader/bot.js');
 const slack = await import('../src/slack.js');
@@ -16,12 +16,12 @@ const mkt = (o = {}) => ({
 });
 const winners = (ev, side, n, amt = 50) => { for (let i = 0; i < n; i++) { ev['w' + side]['u' + i] = 1; ev['amt' + side] += amt; ev.n++; } return ev; };
 
-test('3 winning users on the under at an NHL market: price step 10 cents under the comp', () => {
+test('3 winning users on the under at an NHL market: price step 7 cents under the comp', () => {
   const x = mkt({ comps: { fanduel: c(2.5, 1.9, 1.86), draftkings: c(2.5, 1.9, 1.86) } });
   const { action } = decide(x, {}, winners(newEv(), 'U', 3), null, NOW);
   assert.equal(action.type, 'step');
   assert.equal(action.side, 'U');
-  assert.equal(action.to, 1.8);
+  assert.equal(action.to, 1.83);
   assert.equal(action.step, 1);
 });
 
@@ -32,10 +32,29 @@ test('2 winning users is not enough on NHL, and it says why', () => {
   assert.match(evals[0], /Needs 3 net winning users/);
 });
 
-test('NBA needs 5 net winning users', () => {
+test('NBA and college football need 4 net winning users, NFL 5, others 3', () => {
   const x = mkt({ league: { name: 'nba' }, comps: { fanduel: c(2.5, 1.9, 1.86) } });
-  assert.equal(decide(x, {}, winners(newEv(), 'O', 4), null, NOW).action, null);
-  assert.equal(decide(x, {}, winners(newEv(), 'O', 5), null, NOW).action.type, 'step');
+  assert.equal(decide(x, {}, winners(newEv(), 'O', 3), null, NOW).action, null);
+  assert.equal(decide(x, {}, winners(newEv(), 'O', 4), null, NOW).action.type, 'step');
+  assert.deepEqual(['nhl', 'ebl', 'ncaamb', 'wnba', 'mlb', 'nba', 'ncaafb', 'nfl', 'epl', 'acb', 'nbl', 'cba'].map(leagueN), [3, 3, 3, 3, 3, 4, 4, 5, 3, 3, 3, 3]);
+});
+
+test('second and third steps are 10 and 18 cents under the comp', () => {
+  const x = mkt({ comps: { fanduel: c(2.5, 2.1, 1.7), draftkings: c(2.5, 2.1, 1.7) }, prices: { under: 2.1, over: 1.7 } });
+  const st = {};
+  decide(x, st, newEv(), null, NOW);
+  st.steps = 1; st.side = 'U';
+  assert.equal(decide(x, st, winners(newEv(), 'U', 3), null, NOW).action.to, 2.0);
+  st.steps = 2;
+  assert.equal(decide(x, st, winners(newEv(), 'U', 3), null, NOW).action.to, 1.92);
+});
+
+test('a single projection of 0 marks the market as shut off', () => {
+  assert.equal(shutOffByProjection(mkt({ projection: { calculated: 2.4, manualSS: 0 } })), true);
+  assert.equal(shutOffByProjection(mkt({ projection: { calculated: 0, manualSS: null } })), true);
+  assert.equal(shutOffByProjection(mkt({ projection: { calculated: 0, manualSS: 2.5 } })), false);
+  assert.equal(shutOffByProjection(mkt({ projection: { calculated: 2.4, manualSS: null } })), false);
+  assert.equal(shutOffByProjection(mkt({ projection: null })), false);
 });
 
 test('Woll: we are below the comps and winners bet the over, so match the comps line (disabled comp ignored)', () => {

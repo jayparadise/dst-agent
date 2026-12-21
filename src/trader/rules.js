@@ -25,6 +25,16 @@ export function leagueN(name) {
 
 export const label = (x) => `${x.league.name.toUpperCase()} ${x.game.shortTitle} ${x.title} ${x.statistic.title} ${x.line}`;
 
+// Effective single (SS) projection: the manual value when set, else the calculated one.
+export function singleProjection(x) {
+  const p = x.projection;
+  if (!p) return null;
+  if (p.manualSS != null) return +p.manualSS;
+  return p.calculated != null ? +p.calculated : null;
+}
+// A single projection of 0 shuts the market off: the bot must not adjust it, only tell a trader.
+export const shutOffByProjection = (x) => singleProjection(x) === 0;
+
 // A book's usable comp: enabled, both sides priced, on a half line. The last one listed is used.
 function lastComp(arr) {
   if (!Array.isArray(arr)) return null;

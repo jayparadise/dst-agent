@@ -38,12 +38,17 @@ export const CFG = {
       nhl: { n: 3, ba: 'NHL' },
       ncaamb: { n: 3, ba: 'NCAAMB' },
       ebl: { n: 3, ba: 'EBL' },
-      nba: { n: 5, ba: 'NBA' },
-      ncaafb: { n: 5, ba: 'NCAAFB' },
+      wnba: { n: 3, ba: 'WNBA' },
+      mlb: { n: 3, ba: 'MLB' },
+      nba: { n: 4, ba: 'NBA' },
+      ncaafb: { n: 4, ba: 'NCAAFB' },
       nfl: { n: 5, ba: 'NFL' },
     },
+    // Every other league in the O/U report (soccer, NBL, CBA, ACB and so on) is traded at defaultN.
     defaultN: 3,
-    steps: [0.1, 0.16, 0.2], // cents below the comp at steps 1, 2, 3
+    steps: [0.07, 0.1, 0.18], // cents below the comp at steps 1, 2, 3 (Jason, 21 Dec 2026)
+    // Leagues that are switched together as one filter.
+    groups: { 'global-basketball': ['ebl', 'nbl', 'cba', 'acb'] },
     fallbackStep: [0.1, 0.06, 0.04], // off our own price when there is no comp
     floor: 1.6,
     book: 1.064,

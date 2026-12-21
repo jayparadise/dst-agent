@@ -37,7 +37,12 @@ async function command(text, userId) {
     case 'start': trader.start(); return `Started in ${trader.bot.mode} mode.`;
     case 'sport': {
       const lg = LEAGUES[a] || a;
-      if (!lg || !['on', 'off'].includes(b)) return 'Use: `/tradingbot sport nba off` or `/tradingbot sport nba on`';
+      if (!lg || !['on', 'off'].includes(b)) return 'Use: `/tradingbot sport nba off`, `/tradingbot sport nba on`, or `/tradingbot sport global-basketball off` for EuroLeague, NBL, CBA and ACB together';
+      const group = CFG.trader.groups[lg === 'global' || lg === 'globalbasketball' ? 'global-basketball' : lg];
+      if (group) {
+        for (const g of group) trader.setSport(g, b === 'on', who);
+        return `Global Basketball (${group.map((g) => g.toUpperCase()).join(', ')}) is now ${b === 'on' ? 'traded' : 'watch only'}.`;
+      }
       trader.setSport(lg, b === 'on', who);
       return `${lg.toUpperCase()} is now ${b === 'on' ? 'traded' : 'watch only'}.`;
     }

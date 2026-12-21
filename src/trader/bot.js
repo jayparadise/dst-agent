@@ -4,10 +4,10 @@ import * as be from '../backend.js';
 import * as slack from '../slack.js';
 import * as store from '../store.js';
 import * as approvals from '../approvals.js';
-import { decide, applied, clearEv, newEv, marketKey, leagueKey, leagueN, label, compsMoved, ssExposure, ssLimit } from './rules.js';
+import { decide, applied, clearEv, newEv, marketKey, leagueKey, leagueN, label, compsMoved, ssExposure, ssLimit, shutOffByProjection } from './rules.js';
 
 const T = CFG.trader;
-const NAMES = { nhl: 'NHL', nba: 'NBA', nfl: 'NFL', ncaafb: 'NCAAF', ncaamb: 'NCAAB', ebl: 'EURO' };
+const NAMES = { nhl: 'NHL', nba: 'NBA', nfl: 'NFL', ncaafb: 'NCAAF', ncaamb: 'NCAAB', ebl: 'EURO', wnba: 'WNBA', mlb: 'MLB', nbl: 'NBL', cba: 'CBA', acb: 'ACB' };
 const nm = (l) => NAMES[l] || String(l).toUpperCase();
 const usd = (x) => '$' + Math.round(x).toLocaleString('en-US');
 
@@ -160,6 +160,7 @@ approvals.on('trader-move', async (p) => {
   const x = rows.find((r) => r._id === p.id);
   if (!x) return 'The market is no longer in the O/U report. Nothing was changed.';
   if (!x.active || !x.playerActive || !pregame(x, Date.now())) return 'The market is off or its game has started. Nothing was changed.';
+  if (shutOffByProjection(x)) return 'The single projection is now 0, so the market has shut off. Nothing was changed.';
   const same = Math.abs(+x.prices.under - p.seen.pU) < 0.006 && Math.abs(+x.prices.over - p.seen.pO) < 0.006 && +x.line === p.seen.line;
   if (!same) return `The market has changed since this was proposed (now ${x.line}, ${x.prices.under} / ${x.prices.over}). Nothing was changed.`;
   const st = bot.state[x._id] || (bot.state[x._id] = {});
@@ -242,7 +243,7 @@ async function pollSS(now) {
   }
 }
 
-async function tick() {
+export async function tick() {
   if (!bot.running || bot.busy) return;
   bot.busy = true;
   const now = Date.now();
@@ -277,6 +278,18 @@ async function tick() {
           entry('comp', text, `${ICON.comp} ${text}`);
         }
       }
+      // Single projection set to 0: the market has shut off. Never adjust it; tell a trader once.
+      if (shutOffByProjection(x)) {
+        const z = bot.state[x._id] || (bot.state[x._id] = {});
+        if (!z.zeroAlerted && pregame(x, now)) {
+          z.zeroAlerted = true;
+          bot.today.flags++;
+          const text = `${label(x)}: single projection is 0, so the market has shut off. The bot will not adjust it. A trader needs to set the projection.`;
+          entry('flag', text, `${ICON.flag} ${text}`);
+        }
+        continue;
+      }
+      if (bot.state[x._id] && bot.state[x._id].zeroAlerted) bot.state[x._id].zeroAlerted = false;
       if (!x.active || !x.playerActive || !pregame(x, now)) continue;
       watching++;
       per[x.league.name] = (per[x.league.name] || 0) + 1;
