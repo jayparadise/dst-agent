@@ -1,0 +1,12 @@
+{
+  "name": "dst-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DST always-on agent: Trading Bot (pre-match O/U) and daily trader tasks, with Slack approvals",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}

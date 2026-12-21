@@ -1,0 +1,80 @@
+// All settings in one place. Trading numbers are the ones in the Trading Bot bookmark v1.15.
+const env = process.env;
+const list = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+export const CFG = {
+  backend: {
+    origin: 'https://trading-tool-v2-us.digitalsportstech.com',
+    graphql: 'https://trading-tool-v2-us.digitalsportstech.com/graphql',
+    betActivity:
+      'https://trading-tool-v2-us.digitalsportstech.com/api/proxy/post?url=https://custom-markets.digitalsportstech.com/api/trading-reports/bet-activity',
+    email: env.DST_EMAIL || '',
+    password: env.DST_PASSWORD || '',
+    // The token lasts 48 hours; sign in again a little before that.
+    reloginBeforeMs: 60 * 60 * 1000,
+  },
+  slack: {
+    token: env.SLACK_BOT_TOKEN || '',
+    signingSecret: env.SLACK_SIGNING_SECRET || '',
+    channel: env.SLACK_CHANNEL_ID || '',
+    approver: env.SLACK_APPROVER_ID || '',
+    admins: list(env.SLACK_ADMIN_IDS),
+  },
+  dataDir: env.DATA_DIR || './data',
+  port: Number(env.PORT || 3000),
+  tz: 'America/New_York',
+  briefTime: env.BRIEF_TIME || '08:10',
+  startMode: ['watch', 'ask', 'trade'].includes(env.START_MODE) ? env.START_MODE : 'watch',
+  postWould: env.POST_WOULD_MOVES !== 'false',
+  traderEnabled: env.TRADER_ENABLED !== 'false',
+
+  trader: {
+    // net winning users on one side for a step; ba = league code in Bet Activity
+    leagues: {
+      nhl: { n: 3, ba: 'NHL' },
+      ncaamb: { n: 3, ba: 'NCAAMB' },
+      ebl: { n: 3, ba: 'EBL' },
+      nba: { n: 5, ba: 'NBA' },
+      ncaafb: { n: 5, ba: 'NCAAFB' },
+      nfl: { n: 5, ba: 'NFL' },
+    },
+    defaultN: 3,
+    steps: [0.1, 0.16, 0.2], // cents below the comp at steps 1, 2, 3
+    fallbackStep: [0.1, 0.06, 0.04], // off our own price when there is no comp
+    floor: 1.6,
+    book: 1.064,
+    listEveryMs: 12_000,
+    betEveryMs: 15_000,
+    betOverlapMs: 180_000,
+    winnersRefreshMs: 30 * 60_000,
+    traderCooldownMs: 5 * 60_000,
+    maxMovesPerHour: 40,
+    maxErrors: 3,
+    rush: { n: 5, ms: 30_000, freshMs: 90_000 },
+    ss: {
+      everyMs: 30_000,
+      days: 7,
+      def: 2000,
+      regrow: 0.25,
+      limits: { NFL: { def: 5000, touchdowns: 10000 }, NBA: { def: 3000 } },
+    },
+    // Ask mode: how long an approval stays valid
+    askTtlMs: 5 * 60_000,
+    comps: [
+      'bet365', 'betmgm', 'bovada', 'draftkings', 'fanduel', 'nextbet', 'pinnacle', 'pointsbet',
+      'fanatics', 'unibet', 'espnbet', 'sportsbet_au', 'beteasy_au', 'betvictor', 'betano',
+    ],
+  },
+};
+
+export function missingConfig() {
+  const m = [];
+  if (!CFG.backend.email) m.push('DST_EMAIL');
+  if (!CFG.backend.password) m.push('DST_PASSWORD');
+  if (!CFG.slack.token) m.push('SLACK_BOT_TOKEN');
+  if (!CFG.slack.signingSecret) m.push('SLACK_SIGNING_SECRET');
+  if (!CFG.slack.channel) m.push('SLACK_CHANNEL_ID');
+  if (!CFG.slack.approver) m.push('SLACK_APPROVER_ID');
+  if (!CFG.slack.admins.length) m.push('SLACK_ADMIN_IDS');
+  return m;
+}

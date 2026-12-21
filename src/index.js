@@ -1,0 +1,44 @@
+import { CFG, missingConfig } from './config.js';
+import * as be from './backend.js';
+import * as slack from './slack.js';
+import * as store from './store.js';
+import * as approvals from './approvals.js';
+import * as trader from './trader/bot.js';
+import { sendBrief, etToday } from './daily/brief.js';
+import { startServer } from './server.js';
+
+async function main() {
+  startServer();
+  const missing = missingConfig();
+  if (missing.length) {
+    console.error(`Not started: these variables are missing: ${missing.join(', ')}`);
+    return; // keep the health endpoint up so the deploy shows as running
+  }
+  try {
+    await be.login();
+  } catch (e) {
+    console.error(e.message);
+    await slack.toApprover(`:x: DST agent could not sign in to the backend: ${e.message}. Check DST_EMAIL and DST_PASSWORD in Railway, and that the account can sign in from outside the office network.`);
+    return;
+  }
+  if (CFG.traderEnabled) trader.start();
+
+  // Morning brief, once a day at BRIEF_TIME New York time.
+  const [bh, bm] = CFG.briefTime.split(':').map(Number);
+  setInterval(async () => {
+    const t = etToday();
+    const day = `${t.y}-${t.m}-${t.d}`;
+    if (t.hh * 60 + t.mm < bh * 60 + bm || store.get('briefDay') === day) return;
+    store.set('briefDay', day);
+    try {
+      await sendBrief();
+    } catch (e) {
+      await slack.toApprover(`:x: Morning brief failed: ${e.message}`);
+    }
+  }, 30_000);
+
+  setInterval(() => approvals.sweep().catch(() => {}), 60_000);
+}
+
+process.on('unhandledRejection', (e) => console.error('unhandled:', e && e.message ? e.message : e));
+main();
