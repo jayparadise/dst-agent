@@ -2,7 +2,7 @@
 
 For: engineering, to build this into the trading tool (TT).
 Source of truth for behaviour: `src/trader/rules.js` (pure functions) and `test/rules.test.js`. This file explains them.
-Version: matches Trading Bot bookmark v1.16 (21 Dec 2026), which has the game-start check, the zero-projection rule and the steps and counts Jason set that day. Last updated 21 Dec 2026.
+Version: matches Trading Bot bookmark v1.17 (21 Dec 2026), which has the game-start check, the zero-projection rule and the steps and counts Jason set that day. Last updated 21 Dec 2026.
 
 ## 1. What we are trying to achieve
 
@@ -39,6 +39,7 @@ GraphQL `queryOUActivities(page, limit, filter, sort)` on `trading-tool-v2-us/gr
 | `autoLine` | Auto Trade on/off | Trader-change detection, comps-moved alerts |
 | `active`, `playerActive` | Market and player active | Only active markets are traded |
 | `projection.manualSS`, `projection.calculated` | Single (SS) projection (manual overrides calculated) | A line cannot be set above it. A value of 0 means the market has shut off (section 4, step 0) |
+| `winningUsers.under/over`, `sharpUsers.under/over`, `wager.under/over` | The market's betting totals per side | Which side the betting has been on (section 6.2) |
 | `comps.<book>[]` each `{line, over, under, isEnabled}` | Comp lines per book | Everything in section 4 |
 
 Books read: bet365, betmgm, bovada, draftkings, fanduel, nextbet, pinnacle, pointsbet, fanatics, unibet, espnbet, sportsbet_au, beteasy_au, betvictor, betano.
@@ -137,6 +138,14 @@ Every 30 seconds, take pending single SS bets from the last 7 days and group by 
 
 For each active O/U market with Auto Trade off: when our line is first seen or changes, store the comps' line at that moment as the baseline. Alert when the comps' line differs from both our line and the baseline. One book moving out of several does not count. Clear when our line equals the comps, the comps return to the baseline, Auto Trade is turned back on, or the market goes inactive. Reason: once Auto Trade is off the tool stops following comps, and nobody notices they have moved until a rush of bets arrives.
 
+**No alert when we are off the comps on purpose.** A trader who takes a lot of under money at 29.5 and drops to 28.5, the lowest comp, has not been left behind by the comps; they are below them deliberately. Do not alert when all three hold:
+
+1. The betting has been on one side. Side = whichever has more sharp plus winning users (`sharpUsers` + `winningUsers`); if those are level, the side whose stake (`wager`) is at least double the other's; otherwise no side.
+2. Our line is on the protective side of the comps' line: below it when the betting is on the under, above it when on the over.
+3. We are still inside the comps: at least one enabled comp is at our line or lower (under case), or at our line or higher (over case).
+
+Log it once as a no-move decision with the reason. Still alert when the comps pass us on the side being bet (betting on the under and the comps drop below us), when every comp has moved off to the far side of us, or when there is no betting to explain the gap.
+
 ## 7. Worked cases (all in `test/rules.test.js`)
 
 | Case | Situation | Correct action |
@@ -147,6 +156,7 @@ For each active O/U market with Auto Trade off: when our line is first seen or c
 | Woll | Our line 22.5, two enabled comps at 23.5, the only 22.5 comp disabled, winners on the over | Line to 23.5, over at the comp mean. A price cut at 22.5 was the wrong move |
 | Beringer | Our line 5.5, comps two at 5.5 and two at 4.5, winners on the under | Line to 4.5, under at the 4.5 comp mean |
 | Rush | 5 under bets inside 30 seconds, no sharp or winning users | One price step |
+| Coby White | Ours 28.5, Auto Trade off, 4 winning users on the under; FanDuel and DraftKings 28.5; Pinnacle, Bovada and BetMGM 29.5 | No comps-moved alert: under money, we are below the comps, comps still at our line |
 | Trader change | Trader moves the price with Auto Trade off | No move for 5 minutes, tally cleared |
 | Three steps | Three steps already taken, more winners | Flag for a trader |
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 process.env.SLACK_SIGNING_SECRET = 'testsecret';
-const { decide, newEv, compsMoved, ssLimit, ssExposure, rushWindow, comps, shutOffByProjection, leagueN } = await import('../src/trader/rules.js');
+const { decide, newEv, compsMoved, positionedOnPurpose, activitySide, ssLimit, ssExposure, rushWindow, comps, shutOffByProjection, leagueN } = await import('../src/trader/rules.js');
 const { summarise, etMidnight } = await import('../src/daily/brief.js');
 const { pregame } = await import('../src/trader/bot.js');
 const slack = await import('../src/slack.js');
@@ -149,6 +149,38 @@ test('comps-moved: alerts when comps leave both our line and the baseline; not w
   compsMoved(x(at(25.5)), cd2, NOW);
   const one = { fanduel: c(27.5, 1.9, 1.86), draftkings: c(25.5, 1.9, 1.86), betmgm: c(25.5, 1.9, 1.86) };
   assert.equal(compsMoved(x(one), cd2, NOW).alert, undefined);
+});
+
+test('Coby White: below the comps after under money, with comps still at our line, is not a comps-moved alert', () => {
+  // Ours 28.5 with Auto Trade off; FanDuel and DraftKings 28.5; Pinnacle, Bovada, BetMGM 29.5; 4 winning users on the under.
+  const compsNow = { pinnacle: c(29.5, 1.68, 2.11), fanduel: c(28.5, 1.98, 1.8), draftkings: c(28.5, 1.94, 1.81), bovada: c(29.5, 1.8, 1.95), betmgm: c(29.5, 1.8, 1.95) };
+  const x = (o = {}) => mkt({ league: { name: 'nba' }, line: 28.5, autoLine: false, statistic: { title: 'pts-reb-ast' }, comps: compsNow, winningUsers: { under: 4, over: 0 }, sharpUsers: { under: 0, over: 0 }, wager: { under: 415, over: 150 }, ...o });
+  const all = (l) => ({ pinnacle: c(l, 1.9, 1.86), fanduel: c(l, 1.9, 1.86), draftkings: c(l, 1.9, 1.86), bovada: c(l, 1.9, 1.86), betmgm: c(l, 1.9, 1.86) });
+  const cd = {};
+  compsMoved(x({ comps: all(28.5) }), cd, NOW); // baseline: comps with us at 28.5
+  const r = compsMoved(x(), cd, NOW); // three books move up to 29.5
+  assert.equal(r.alert, undefined);
+  assert.match(r.held, /Left alone: the betting is on the under/);
+  assert.equal(compsMoved(x(), cd, NOW).held, null); // said once
+  // The same comps with no betting to explain it: alert as before.
+  const cd2 = {};
+  const quiet = { winningUsers: { under: 0, over: 0 }, wager: { under: 0, over: 0 } };
+  compsMoved(x({ comps: all(28.5), ...quiet }), cd2, NOW);
+  assert.equal(compsMoved(x(quiet), cd2, NOW).alert.up, true);
+  // Under money but every comp is now above us: we are outside the comps, so alert.
+  const cd3 = {};
+  compsMoved(x({ comps: all(28.5) }), cd3, NOW);
+  assert.equal(compsMoved(x({ comps: all(29.5) }), cd3, NOW).alert.up, true);
+  // Under money and the comps drop below us: alert (comps have passed us on the side being bet).
+  const cd4 = {};
+  compsMoved(x({ comps: all(28.5) }), cd4, NOW);
+  assert.equal(compsMoved(x({ comps: all(27.5) }), cd4, NOW).alert.up, false);
+  // Mirror: over money, we are above the comps with a comp still at our line.
+  const overUp = { pinnacle: c(27.5, 1.9, 1.86), fanduel: c(28.5, 1.9, 1.86), bovada: c(27.5, 1.9, 1.86), betmgm: c(27.5, 1.9, 1.86) };
+  assert.match(positionedOnPurpose(x({ comps: overUp, winningUsers: { under: 0, over: 3 } }), 27.5), /on the over/);
+  // Side falls back to stake when no sharp or winning users: double or more on one side.
+  assert.equal(activitySide({ wager: { under: 400, over: 150 } }).side, 'U');
+  assert.equal(activitySide({ wager: { under: 200, over: 150 } }).side, null);
 });
 
 test('SS alert levels and exposure', () => {

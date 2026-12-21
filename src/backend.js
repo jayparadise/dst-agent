@@ -101,7 +101,7 @@ const SEL = '{ _id stackId autoLine line prices { over under } }';
 
 export function ouListQuery() {
   const comps = CFG.trader.comps.map((c) => `${c} { line over under isEnabled }`).join(' ');
-  return `query q($page: Int!, $limit: Int!, $filter: ouActivityInput, $sort: listOUActivitySortInput) { queryOUActivities(page: $page, limit: $limit, filter: $filter, sort: $sort) { pagination { total } data { _id stackId title type autoLine active playerActive line prices { over under } league { name } game { shortTitle date status } statistic { title } projection { calculated manualSS } comps { ${comps} } } } }`;
+  return `query q($page: Int!, $limit: Int!, $filter: ouActivityInput, $sort: listOUActivitySortInput) { queryOUActivities(page: $page, limit: $limit, filter: $filter, sort: $sort) { pagination { total } data { _id stackId title type autoLine active playerActive line prices { over under } league { name } game { shortTitle date status } statistic { title } projection { calculated manualSS } winningUsers { under over } sharpUsers { under over } wager { under over } comps { ${comps} } } } }`;
 }
 
 export async function fetchOUList() {

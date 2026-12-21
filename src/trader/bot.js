@@ -271,6 +271,7 @@ export async function tick() {
       leagueN(x.league.name);
       // Comps-moved alerts: every sport, every mode. Alerts only.
       const cm = compsMoved(x, bot.cd, now);
+      if (cm.held) entry('eval', `${label(x)} [${x.prices.under} / ${x.prices.over}]: ${cm.held}`);
       if (cm.alert && pregame(x, now)) {
         alive[x._id] = 1;
         if (cm.alert.fresh) {

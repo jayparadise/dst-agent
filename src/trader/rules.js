@@ -305,7 +305,44 @@ export function compsLine(x) {
   return { line: top[0], n: max, total, books };
 }
 
-/** cd: baseline store keyed by market _id. Returns {alert}, {clear:true} or {}. */
+// Which side the market's betting has been on, from the O/U row's own totals:
+// sharp plus winning users first, then stake when one side has at least double the other.
+export function activitySide(x) {
+  const w = x.winningUsers || {};
+  const sh = x.sharpUsers || {};
+  const wg = x.wager || {};
+  const U = (+w.under || 0) + (+sh.under || 0);
+  const O = (+w.over || 0) + (+sh.over || 0);
+  const wu = +wg.under || 0;
+  const wo = +wg.over || 0;
+  const side = U > O ? 'U' : O > U ? 'O' : wu > 0 && wu >= 2 * wo ? 'U' : wo > 0 && wo >= 2 * wu ? 'O' : null;
+  return { side, users: side === 'U' ? U : O, stake: Math.round(side === 'U' ? wu : wo) };
+}
+
+/**
+ * Are we off the comps' line on purpose? Yes when the betting has been on one side, our line has been
+ * moved against that side (down for unders, up for overs), and we are still within the comps:
+ * at least one enabled comp sits at our line or beyond it in that direction.
+ * Returns the reason in words, or null.
+ */
+export function positionedOnPurpose(x, compLine) {
+  const a = activitySide(x);
+  if (!a.side) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const book in x.comps || {}) {
+    const c = lastComp(x.comps[book]);
+    if (!c) continue;
+    min = Math.min(min, +c.line);
+    max = Math.max(max, +c.line);
+  }
+  const ours = +x.line;
+  if (a.side === 'U' && compLine > ours && min <= ours) return `the betting is on the under (${a.users} sharp or winning users, $${a.stake} staked) and a comp is at our line or lower, so we are below the comps on purpose`;
+  if (a.side === 'O' && compLine < ours && max >= ours) return `the betting is on the over (${a.users} sharp or winning users, $${a.stake} staked) and a comp is at our line or higher, so we are above the comps on purpose`;
+  return null;
+}
+
+/** cd: baseline store keyed by market _id. Returns {alert}, {clear:true}, {clear:true, held} or {}. */
 export function compsMoved(x, cd, now) {
   const tracked = x.active && x.playerActive && x.autoLine === false;
   const a = cd[x._id];
@@ -329,6 +366,15 @@ export function compsMoved(x, cd, now) {
     a.alerted = null;
     return { clear: true };
   }
+  // Below the comps after under money, or above after over money, and still inside the comps: not a problem.
+  const why = positionedOnPurpose(x, cl);
+  if (why) {
+    a.alerted = null;
+    const fresh = a.held !== cl;
+    a.held = cl;
+    return { clear: true, held: fresh ? `comps are at ${cl}, ours ${+x.line}. Left alone: ${why}.` : null };
+  }
+  a.held = null;
   const up = cl > +x.line;
   const text =
     `Comps are now at ${cl} (${c.n} of ${c.total} books): ${c.books.join(', ')}.` +
