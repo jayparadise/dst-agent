@@ -2,7 +2,7 @@
 
 For: engineering, to build this into the trading tool (TT).
 Source of truth for behaviour: `src/trader/rules.js` (pure functions) and `test/rules.test.js`. This file explains them.
-Version: Trading Bot bookmark v1.15 logic, plus the game-start check, the zero-projection rule and the steps and counts Jason set on 21 Dec 2026. Last updated 21 Dec 2026.
+Version: matches Trading Bot bookmark v1.16 (21 Dec 2026), which has the game-start check, the zero-projection rule and the steps and counts Jason set that day. Last updated 21 Dec 2026.
 
 ## 1. What we are trying to achieve
 
