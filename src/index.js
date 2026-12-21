@@ -18,7 +18,20 @@ async function main() {
         const rows = await be.fetchOUList();
         console.log(`Backend sign-in OK. O/U report read: ${rows.length} markets.`);
       } catch (e) {
-        console.error(`Backend check failed: ${e.message}`);
+        console.error(`Backend check failed: ${e.message}${e.cause ? ` (${e.cause.code || ''} ${e.cause.message || ''})` : ''}`);
+        // Say whether each host can be reached at all from here.
+        const dns = await import('node:dns/promises');
+        for (const host of ['trading-tool-v2-us.digitalsportstech.com', 'trading-tool-v2.digitalsportstech.com', 'custom-markets.digitalsportstech.com']) {
+          let ip = '?';
+          try { ip = (await dns.lookup(host)).address; } catch (d) { ip = `dns failed ${d.code}`; }
+          try {
+            const r = await fetch(`https://${host}/`, { signal: AbortSignal.timeout(15000) });
+            console.error(`reach ${host} [${ip}]: HTTP ${r.status} server=${r.headers.get('server') || ''}`);
+          } catch (f) {
+            console.error(`reach ${host} [${ip}]: ${f.name} ${f.cause ? (f.cause.code || f.cause.message) : f.message}`);
+          }
+        }
+        try { const r = await fetch('https://api.ipify.org'); console.error(`outbound address: ${await r.text()}`); } catch { /* ignore */ }
       }
     }
     console.error(`Not started: these variables are missing: ${missing.join(', ')}`);
