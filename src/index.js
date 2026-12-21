@@ -11,6 +11,16 @@ async function main() {
   startServer();
   const missing = missingConfig();
   if (missing.length) {
+    // Check the backend sign-in as soon as its two variables exist, before Slack is set up.
+    if (CFG.backend.email && CFG.backend.password) {
+      try {
+        await be.login();
+        const rows = await be.fetchOUList();
+        console.log(`Backend sign-in OK. O/U report read: ${rows.length} markets.`);
+      } catch (e) {
+        console.error(`Backend check failed: ${e.message}`);
+      }
+    }
     console.error(`Not started: these variables are missing: ${missing.join(', ')}`);
     return; // keep the health endpoint up so the deploy shows as running
   }
