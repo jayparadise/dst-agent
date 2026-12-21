@@ -316,11 +316,12 @@ export function start() {
   } else {
     bot.mode = CFG.startMode;
   }
+  if (CFG.local) bot.mode = 'watch'; // no Slack buttons or kill switch on a local run
   bot.running = true;
   bot.errors = 0;
   bot.startedAt = Date.now();
   bot.lastBetPoll = 0;
-  entry('started', `Trading Bot started in ${bot.mode} mode. Only bets placed from now count.`, `:white_check_mark: Trading Bot started in *${bot.mode}* mode.`);
+  entry('started', `Trading Bot started in ${bot.mode} mode. Only bets placed from now count.`, `:white_check_mark: Trading Bot started in *${bot.mode}* mode${CFG.local ? ' on a local computer (Slack commands and buttons are off)' : ''}.`);
   clearInterval(bot.timer);
   bot.timer = setInterval(tick, T.listEveryMs);
   tick();

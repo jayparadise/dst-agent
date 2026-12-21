@@ -27,6 +27,8 @@ export const CFG = {
   startMode: ['watch', 'ask', 'trade'].includes(env.START_MODE) ? env.START_MODE : 'watch',
   postWould: env.POST_WOULD_MOVES !== 'false',
   traderEnabled: env.TRADER_ENABLED !== 'false',
+  // Local stopgap run on a computer: no public URL, so no Slack commands or buttons. Watch mode only.
+  local: env.LOCAL === 'true',
 
   trader: {
     // net winning users on one side for a step; ba = league code in Bet Activity
@@ -72,9 +74,9 @@ export function missingConfig() {
   if (!CFG.backend.email) m.push('DST_EMAIL');
   if (!CFG.backend.password) m.push('DST_PASSWORD');
   if (!CFG.slack.token) m.push('SLACK_BOT_TOKEN');
-  if (!CFG.slack.signingSecret) m.push('SLACK_SIGNING_SECRET');
+  if (!CFG.slack.signingSecret && !CFG.local) m.push('SLACK_SIGNING_SECRET');
   if (!CFG.slack.channel) m.push('SLACK_CHANNEL_ID');
   if (!CFG.slack.approver) m.push('SLACK_APPROVER_ID');
-  if (!CFG.slack.admins.length) m.push('SLACK_ADMIN_IDS');
+  if (!CFG.slack.admins.length && !CFG.local) m.push('SLACK_ADMIN_IDS');
   return m;
 }
