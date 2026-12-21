@@ -29,7 +29,7 @@ export async function login() {
         exp = tokenExp(token) || Date.now() + 47 * 3600_000;
         return token;
       }
-      tried.push(`trading tool: ${(j && j.message) || `HTTP ${r.status}`}`);
+      tried.push(`trading tool: ${(j && (j.message || j.error)) || `HTTP ${r.status}`}`);
     } catch (e) {
       tried.push(`trading tool: ${e.cause ? e.cause.code || e.cause.message : e.message}`);
     }
@@ -51,7 +51,10 @@ export async function login() {
     } catch (e) {
       tried.push(`v2: ${e.cause ? e.cause.code || e.cause.message : e.message}`);
     }
-    throw new Error(`Backend sign-in failed (${tried.join('; ')})`);
+    // Describe what was sent without showing it, to spot an empty or mangled .env value.
+    const raw = CFG.backend.password;
+    const shape = `email ${email.length} characters${email.includes('@') ? '' : ', no @'}${/\s/.test(email) ? ', contains a space' : ''}; password ${password.length} characters${/^['"\u2018\u2019\u201c\u201d]|['"\u2018\u2019\u201c\u201d]$/.test(raw) ? ', starts or ends with a quote mark' : ''}${/\s/.test(password) ? ', contains a space' : ''}`;
+    throw new Error(`Backend sign-in failed (${tried.join('; ')}). Sent: ${shape}.`);
   })();
   try {
     return await loggingIn;
